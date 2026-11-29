@@ -1331,3 +1331,447 @@ body {
     padding: 12px 14px 0;
   }
 }
+
+/* ==========================================================================
+   EINZEL-TOUR-ANALYSE (STRAVA OVERLAY-SHEET ÜBER DER KARTE)
+   ========================================================================== */
+
+body.analysis-open {
+  overflow: hidden;
+}
+
+.tour-title-clickable {
+  cursor: pointer;
+  transition: color 0.12s;
+}
+
+.tour-title-clickable:hover {
+  color: var(--accent);
+}
+
+.analysis-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: var(--bg);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.analysis-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: 54px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--border);
+}
+
+.analysis-back-btn {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.analysis-back-btn:hover {
+  background: var(--bg);
+  color: var(--accent);
+}
+
+.analysis-top-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 0.96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analysis-map-jump {
+  flex-shrink: 0;
+}
+
+/* Angeheftete Karte unterhalb der Topbar – das Sheet gleitet darüber */
+.analysis-map-hero {
+  position: sticky;
+  top: 54px;
+  z-index: 1;
+  width: 100%;
+  height: 46vh;
+  min-height: 240px;
+  max-height: 430px;
+  background: #e5e7eb;
+}
+
+.analysis-map-canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.analysis-map-banner {
+  position: absolute;
+  left: 12px;
+  bottom: 34px;
+  z-index: 500;
+  background: rgba(15, 23, 42, 0.88);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.analysis-map-reset {
+  position: absolute;
+  right: 12px;
+  bottom: 34px;
+  z-index: 500;
+  border: none;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 999px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+  cursor: pointer;
+}
+
+/* Das weiße Overlay-Sheet */
+.analysis-sheet {
+  position: relative;
+  z-index: 10;
+  background: var(--surface);
+  min-height: calc(100vh - 54px);
+  padding-bottom: 48px;
+}
+
+.analysis-sheet-over-map {
+  margin-top: -22px;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -8px 26px rgba(15, 23, 42, 0.14);
+}
+
+.analysis-sheet-handle-wrap {
+  display: flex;
+  justify-content: center;
+  padding: 10px 0 4px;
+}
+
+.analysis-sheet-handle {
+  width: 42px;
+  height: 4px;
+  border-radius: 999px;
+  background: #d1d5db;
+}
+
+.analysis-sheet-inner {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 12px 20px 20px;
+}
+
+.analysis-hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.analysis-title {
+  margin: 0 0 8px;
+  font-size: 1.45rem;
+  line-height: 1.25;
+}
+
+/* Sticky Schnell-Sprung-Leiste im Sheet */
+.analysis-section-nav {
+  position: sticky;
+  top: 54px;
+  z-index: 25;
+  display: flex;
+  gap: 6px;
+  padding: 10px 0;
+  margin: 6px 0 14px;
+  background: rgba(255, 255, 255, 0.96);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.analysis-section-nav::-webkit-scrollbar {
+  display: none;
+}
+
+.analysis-nav-pill {
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.analysis-nav-pill:hover,
+.analysis-nav-pill.active {
+  background: #fff3ed;
+  border-color: #fdba8c;
+  color: var(--accent);
+}
+
+.analysis-loading {
+  padding: 28px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 0.94rem;
+}
+
+.analysis-section {
+  padding: 16px 0 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.analysis-section:last-child {
+  border-bottom: none;
+}
+
+.analysis-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.analysis-section-title {
+  margin: 0 0 12px;
+  font-size: 1.12rem;
+}
+
+.analysis-section-head .analysis-section-title {
+  margin-bottom: 0;
+}
+
+.analysis-subhead {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin: 14px 0 8px;
+}
+
+.analysis-kpi-grid,
+.analysis-bests-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.analysis-kpi {
+  background: #f9fafb;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.analysis-kpi-val {
+  font-size: 1.18rem;
+  font-weight: 800;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.analysis-kpi-sub {
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+/* Synchronisierte Kurven */
+.analysis-live-readout {
+  position: sticky;
+  top: 104px;
+  z-index: 20;
+  background: #0f172a;
+  color: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.analysis-chart-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 12px 6px;
+  margin-bottom: 10px;
+  background: #fcfcfd;
+}
+
+.analysis-chart-label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.analysis-chart-box {
+  position: relative;
+  height: 120px;
+  width: 100%;
+}
+
+/* Splits */
+.split-row-clickable {
+  cursor: pointer;
+  transition: background 0.12s;
+}
+
+.split-row-clickable:hover {
+  background: #f8fafc;
+}
+
+.split-row-active {
+  background: #e0f2fe !important;
+}
+
+.split-label-text {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+/* Zonen */
+.analysis-ref-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  padding: 12px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.analysis-ref-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.analysis-ref-field input {
+  width: 96px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-family: inherit;
+}
+
+.analysis-zones-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.analysis-zone-card {
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 12px 14px;
+  background: #fcfcfd;
+}
+
+.analysis-zone-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.analysis-zone-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.8rem;
+  margin-bottom: 3px;
+}
+
+.analysis-zone-name {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.analysis-zone-val {
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.analysis-zone-track {
+  height: 7px;
+  width: 100%;
+  background: #e5e7eb;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.analysis-zone-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+@media (max-width: 720px) {
+  .analysis-map-hero {
+    height: 44vh;
+    min-height: 220px;
+  }
+
+  .analysis-sheet-inner {
+    padding: 10px 14px 20px;
+  }
+
+  .analysis-title {
+    font-size: 1.25rem;
+  }
+
+  .analysis-kpi-grid,
+  .analysis-bests-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .analysis-kpi-val {
+    font-size: 1.06rem;
+  }
+
+  .analysis-chart-box {
+    height: 108px;
+  }
+}

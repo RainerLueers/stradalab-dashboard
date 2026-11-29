@@ -543,10 +543,14 @@
     header.appendChild(headerRight);
     card.appendChild(header);
 
-    // 2. Titel & Beschreibung
+   // 2. Titel & Beschreibung
     const titleEl = document.createElement("h3");
-    titleEl.className = "tour-title";
+    titleEl.className = "tour-title tour-title-clickable";
     titleEl.textContent = tour.title;
+    titleEl.title = "Detail-Analyse öffnen";
+    titleEl.addEventListener("click", () => {
+      window.StradaAnalysis?.open(tour);
+    });
     card.appendChild(titleEl);
 
     if (tour.description && tour.description.trim()) {
@@ -787,6 +791,15 @@
       });
       actionsRight.appendChild(weatherBtn);
     }
+
+	const analysisBtn = document.createElement("button");
+    analysisBtn.type = "button";
+    analysisBtn.className = "btn btn-ghost btn-sm";
+    analysisBtn.textContent = "Analyse";
+    analysisBtn.addEventListener("click", () => {
+      window.StradaAnalysis?.open(tour);
+    });
+    actionsRight.appendChild(analysisBtn);
 
     if (coords.length >= 2 && tour.gpx_path) {
       const downloadBtn = document.createElement("button");
