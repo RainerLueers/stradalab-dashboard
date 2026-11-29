@@ -20,7 +20,8 @@
     { id: "Z7", name: "Neuromuskulär", min: 1.50, max: 99, color: "#a855f7" }
   ];
 
-  const HR_ZONES = [
+  // Standard % Max-HF (Fallback, wenn kein Ruhepuls eingetragen ist)
+  const HR_ZONES_MAX = [
     { id: "Z1", name: "Regeneration", min: 0, max: 0.60, color: "#94a3b8" },
     { id: "Z2", name: "Grundlagen", min: 0.60, max: 0.70, color: "#3b82f6" },
     { id: "Z3", name: "Aerober Bereich", min: 0.70, max: 0.80, color: "#10b981" },
@@ -28,11 +29,21 @@
     { id: "Z5", name: "Maximum", min: 0.90, max: 99, color: "#ef4444" }
   ];
 
+  // Karvonen % Herzfrequenzreserve (aktiv, sobald ein Ruhepuls im Profil steht)
+  const HR_ZONES_HRR = [
+    { id: "Z1", name: "Regeneration", min: 0, max: 0.50, color: "#94a3b8" },
+    { id: "Z2", name: "Grundlagen", min: 0.50, max: 0.60, color: "#3b82f6" },
+    { id: "Z3", name: "Aerober Bereich", min: 0.60, max: 0.70, color: "#10b981" },
+    { id: "Z4", name: "Schwelle", min: 0.70, max: 0.85, color: "#f59e0b" },
+    { id: "Z5", name: "Maximum", min: 0.85, max: 99, color: "#ef4444" }
+  ];
+
   const analysisCache = new Map();
 
   let overlayEl = null;
   let activeTour = null;
   let activeData = null;
+  let tempRefOverride = null;
   let analysisMap = null;
   let routePolyline = null;
   let splitPolyline = null;
@@ -43,30 +54,83 @@
   let pushedHistory = false;
   let openSeq = 0;
 
-  // Referenzwerte (in Etappe 1 lokal gespeichert, ab Etappe 2 aus profiles.ftp_w / max_hr_bpm)
-  function getRefFtp() {
-    const profileFtp = Number(window.StradaApp?.profile?.ftp_w || 0);
-    if (profileFtp >= 50 && profileFtp <= 600) return Math.round(profileFtp);
-    const localFtp = Number(localStorage.getItem("stradalab_ftp_w") || 0);
-    if (localFtp >= 50 && localFtp <= 600) return Math.round(localFtp);
-    return 250;
+  // ==========================================================================
+  // PERSÖNLICHE REFERENZWERTE (FTP, MAX-HF, RUHEPULS)
+  // ==========================================================================
+  function getRefsForTour(tour) {
+    if (tempRefOverride) {
+      return tempRefOverride;
+    }
+
+    const app = window.StradaApp;
+    const isOwner = Boolean(tour && app?.user && tour.user_id === app.user.id);
+    const sourceProfile = isOwner ? app?.profile : getMember(tour?.user_id);
+
+    const pFtp = Number(sourceProfile?.ftp_w || 0);
+    const pMaxHr = Number(sourceProfile?.max_hr_bpm || 0);
+    const pRestHr = Number(sourceProfile?.resting_hr_bpm || 0);
+
+    const localFtp = isOwner ? Number(localStorage.getItem("stradalab_ftp_w") || 0) : 0;
+    const localMaxHr = isOwner ? Number(localStorage.getItem("stradalab_max_hr") || 0) : 0;
+    const localRestHr = isOwner ? Number(localStorage.getItem("stradalab_rest_hr") || 0) : 0;
+
+    const ftpW =
+      pFtp >= 50 && pFtp <= 600
+        ? Math.round(pFtp)
+        : localFtp >= 50 && localFtp <= 600
+          ? Math.round(localFtp)
+          : 250;
+
+    const maxHr =
+      pMaxHr >= 120 && pMaxHr <= 230
+        ? Math.round(pMaxHr)
+        : localMaxHr >= 120 && localMaxHr <= 230
+          ? Math.round(localMaxHr)
+          : 185;
+
+    let restingHr = null;
+    if (pRestHr >= 30 && pRestHr <= 110 && pRestHr < maxHr - 15) {
+      restingHr = Math.round(pRestHr);
+    } else if (localRestHr >= 30 && localRestHr <= 110 && localRestHr < maxHr - 15) {
+      restingHr = Math.round(localRestHr);
+    }
+
+    return { ftpW, maxHr, restingHr, isOwner };
   }
 
-  function getRefMaxHr() {
-    const profileHr = Number(window.StradaApp?.profile?.max_hr_bpm || 0);
-    if (profileHr >= 120 && profileHr <= 230) return Math.round(profileHr);
-    const localHr = Number(localStorage.getItem("stradalab_max_hr") || 0);
-    if (localHr >= 120 && localHr <= 230) return Math.round(localHr);
-    return 185;
-  }
+  async function saveOwnRefsToProfile(ftpW, maxHr, restingHr) {
+    const app = window.StradaApp;
+    if (!app?.sb || !app.user) {
+      throw new Error("Nicht angemeldet.");
+    }
 
-  function setLocalRefs(ftpW, maxHr) {
-    if (Number.isFinite(ftpW) && ftpW >= 50 && ftpW <= 600) {
-      localStorage.setItem("stradalab_ftp_w", String(Math.round(ftpW)));
+    const { data, error } = await app.sb
+      .from("profiles")
+      .update({
+        ftp_w: ftpW,
+        max_hr_bpm: maxHr,
+        resting_hr_bpm: restingHr
+      })
+      .eq("id", app.user.id)
+      .select()
+      .single();
+
+    if (error) throw error;
+
+    app.profile = data;
+    const idx = app.members.findIndex((m) => m.id === data.id);
+    if (idx >= 0) app.members[idx] = data;
+
+    // Lokale Fallbacks aktualisieren bzw. aufräumen
+    localStorage.setItem("stradalab_ftp_w", String(ftpW));
+    localStorage.setItem("stradalab_max_hr", String(maxHr));
+    if (restingHr !== null) {
+      localStorage.setItem("stradalab_rest_hr", String(restingHr));
+    } else {
+      localStorage.removeItem("stradalab_rest_hr");
     }
-    if (Number.isFinite(maxHr) && maxHr >= 120 && maxHr <= 230) {
-      localStorage.setItem("stradalab_max_hr", String(Math.round(maxHr)));
-    }
+
+    window.dispatchEvent(new CustomEvent("strada:profile-updated"));
   }
 
   // ==========================================================================
@@ -273,7 +337,7 @@
 
     if (rawPoints.length < 2) return null;
 
-    // 5-Punkt-Glättung für Geschwindigkeit (filtert einzelne GPS-Sprünge für Max-Speed & Kurve)
+    // 5-Punkt-Glättung für Geschwindigkeit
     let maxSpeedKmh = 0;
     for (let i = 0; i < rawPoints.length; i++) {
       let sum = 0;
@@ -307,7 +371,6 @@
       }
     }
 
-    // Kennzahlen, Arbeit (kJ), Maximalwerte & 1-Sekunden-Leistungsreihe aufbauen
     let hasEle = false;
     let hasSpeed = false;
     let hasPower = false;
@@ -321,7 +384,6 @@
     let minEle = Infinity;
     let maxEle = -Infinity;
 
-    // 1-Sekunden-Array für Normalized Power (NP) & Power-Curve (max. 24 h gedeckelt)
     const power1s = [];
     const MAX_SECONDS = 86400;
 
@@ -354,7 +416,6 @@
             power1s.push(p.power);
           }
         } else {
-          // Längere Pause: mit 0 auffüllen (gedeckelt), damit Bestwerte nicht über Pausen hinweg zählen
           const pauseZeros = Math.min(Math.round(p.dt), 1200);
           for (let s = 0; s < pauseZeros && power1s.length < MAX_SECONDS; s++) {
             power1s.push(0);
@@ -393,7 +454,6 @@
     };
   }
 
-  // Coggan Normalized Power: 30-Sekunden-Gleitmittel -> ^4 -> Mittelwert -> 4. Wurzel
   function computeNormalizedPower(power1s) {
     if (!power1s || power1s.length < 30) return null;
     let rollingSum = 0;
@@ -402,9 +462,7 @@
 
     for (let i = 0; i < power1s.length; i++) {
       rollingSum += power1s[i];
-      if (i >= 30) {
-        rollingSum -= power1s[i - 30];
-      }
+      if (i >= 30) rollingSum -= power1s[i - 30];
       if (i >= 29) {
         const avg30 = rollingSum / 30;
         if (avg30 > 0) {
@@ -417,7 +475,27 @@
     return Math.round(Math.pow(sumPow4 / count, 0.25));
   }
 
-  // Power-Curve Bestwerte per Prefix-Summe in O(N)
+  // Herzfrequenz-Belastung (Banister-TRIMP skaliert auf hrTSS) als Fallback ohne Powermeter
+  function computeHrTss(points, restingHr, maxHr) {
+    const rest = Number.isFinite(restingHr) ? restingHr : 55;
+    const reserve = maxHr - rest;
+    if (reserve < 30) return null;
+
+    let trimp = 0;
+    let validSec = 0;
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i];
+      if (p.hr === null || p.hr <= rest) continue;
+      const dt = p.dt > 0 && p.dt <= 15 ? p.dt : 1;
+      const hrr = Math.min(1.05, Math.max(0, (p.hr - rest) / reserve));
+      trimp += (dt / 60) * hrr * 0.64 * Math.exp(1.92 * hrr);
+      validSec += dt;
+    }
+
+    if (validSec < 60) return null;
+    return Math.round((trimp / 167) * 100);
+  }
+
   function computePowerCurve(power1s) {
     if (!power1s || power1s.length < 5) return [];
     const n = power1s.length;
@@ -451,7 +529,6 @@
     return results;
   }
 
-  // Schnellste Distanz-Abschnitte (Two-Pointer-Sliding-Window)
   function computeDistanceBests(points, isRun) {
     if (!points || points.length < 2) return [];
     const totalDist = points[points.length - 1].cumDist;
@@ -508,8 +585,7 @@
     return results;
   }
 
-  // Zonenverteilung berechnen
-  function computeZoneDistribution(points, field, refValue, zoneDefs) {
+  function computeZoneDistribution(points, field, zoneDefs, ratioFn) {
     const totals = zoneDefs.map((z) => ({ ...z, seconds: 0 }));
     let totalValidSec = 0;
 
@@ -518,7 +594,7 @@
       const val = p[field];
       if (val === null || val <= 0) continue;
       const dt = p.dt > 0 && p.dt <= 15 ? p.dt : 1;
-      const ratio = val / refValue;
+      const ratio = Math.max(0, ratioFn(val));
       for (let z = 0; z < totals.length; z++) {
         if (ratio >= totals[z].min && ratio < totals[z].max) {
           totals[z].seconds += dt;
@@ -537,7 +613,6 @@
     };
   }
 
-  // Splits (1 km oder 5 km) berechnen
   function computeSplits(points, stepKm) {
     if (!points || points.length < 2) return [];
     const stepM = stepKm * 1000;
@@ -685,6 +760,7 @@
     document.body.classList.remove("analysis-open");
     activeTour = null;
     activeData = null;
+    tempRefOverride = null;
     selectedSplitIndex = -1;
 
     if (fromUserAction && pushedHistory) {
@@ -723,6 +799,7 @@
     destroyVisuals();
     activeTour = tour;
     activeData = null;
+    tempRefOverride = null;
     selectedSplitIndex = -1;
     splitStepKm = tour.sport_type === "run" || Number(tour.distance_m || 0) <= 25000 ? 1 : 5;
 
@@ -744,7 +821,6 @@
     const hasPreviewTrack =
       Array.isArray(tour.track_preview) && tour.track_preview.length >= 2;
 
-    // 1. Feste obere Navigationsleiste (Zurück + Titel + Karte-Sprung)
     const topbar = document.createElement("header");
     topbar.className = "analysis-topbar";
 
@@ -770,9 +846,18 @@
     topbar.appendChild(backBtn);
     topbar.appendChild(topTitle);
     topbar.appendChild(mapJumpBtn);
+    const helpBtn = document.createElement("a");
+    helpBtn.href = "StradaLab_Analyse_Handbuch.pdf";
+    helpBtn.target = "_blank";
+    helpBtn.rel = "noopener";
+    helpBtn.className = "help-icon-btn";
+    helpBtn.textContent = "?";
+    helpBtn.title = "Handbuch zur Analyse";
+    helpBtn.setAttribute("data-tooltip", "Handbuch zur Analyse");
+    helpBtn.setAttribute("aria-label", "Handbuch zur Analyse (PDF öffnen)");
+    topbar.appendChild(helpBtn);
     container.appendChild(topbar);
 
-    // 2. Angeheftete Karte (Sticky Map Hero) – das Sheet schiebt sich beim Scrollen darüber!
     let mapHero = null;
     let mapCanvasEl = null;
     let mapSplitBanner = null;
@@ -800,7 +885,6 @@
       container.appendChild(mapHero);
     }
 
-    // 3. Das Strava-Overlay-Sheet (gleitet über die Karte)
     const sheet = document.createElement("div");
     sheet.className = hasPreviewTrack
       ? "analysis-sheet analysis-sheet-over-map"
@@ -818,7 +902,6 @@
     const sheetInner = document.createElement("div");
     sheetInner.className = "analysis-sheet-inner";
 
-    // Tour-Kopfbereich im Sheet
     const authorName = tour.author?.display_name || getMember(tour.user_id).display_name;
     const authorColor = tour.author?.avatar_color || getMember(tour.user_id).avatar_color;
 
@@ -867,13 +950,11 @@
       if (wEl) sheetInner.appendChild(wEl);
     }
 
-    // Sticky Schnell-Sprung-Leiste innerhalb des Sheets
     const navStrip = document.createElement("nav");
     navStrip.className = "analysis-section-nav";
     navStrip.setAttribute("aria-label", "Analyse-Abschnitte");
     sheetInner.appendChild(navStrip);
 
-    // Ladeindikator für GPX-Detaildaten
     const bodySlot = document.createElement("div");
     bodySlot.className = "analysis-body-slot";
 
@@ -886,12 +967,10 @@
     sheet.appendChild(sheetInner);
     container.appendChild(sheet);
 
-    // Karte sofort mit Track-Preview initialisieren
     if (hasPreviewTrack && mapCanvasEl) {
       initAnalysisMap(mapCanvasEl, tour.track_preview);
     }
 
-    // Hilfsfunktion: Split-Highlight auf Karte zurücksetzen
     function clearSplitHighlight() {
       selectedSplitIndex = -1;
       if (splitPolyline && analysisMap) {
@@ -908,7 +987,6 @@
       });
     }
 
-    // GPX aus Supabase Storage nachladen (oder aus Cache nehmen)
     let detailed = analysisCache.get(tour.id) || null;
     let loadError = null;
 
@@ -942,7 +1020,6 @@
     if (mySeq !== openSeq) return;
     activeData = detailed;
 
-    // Falls volle GPX-Koordinaten vorhanden sind, die Karte auf volle Auflösung upgraden
     if (detailed?.hasRealGps && analysisMap && detailed.points.length >= 2) {
       const fullCoords = detailed.points.map((p) => [p.lat, p.lon]);
       if (routePolyline) {
@@ -1057,7 +1134,6 @@
     mapResetBtn,
     clearSplitHighlight
   }) {
-    // Vorherige Charts sicher zerstören (z. B. bei Re-Render nach FTP-Änderung)
     analysisCharts.forEach((c) => {
       try {
         c.destroy();
@@ -1071,8 +1147,7 @@
     navStrip.textContent = "";
 
     const isRun = tour.sport_type === "run";
-    const ftpW = getRefFtp();
-    const maxHr = getRefMaxHr();
+    const { ftpW, maxHr, restingHr, isOwner } = getRefsForTour(tour);
     const sections = [];
 
     function addNavPill(id, label) {
@@ -1083,7 +1158,11 @@
       btn.addEventListener("click", () => {
         const target = bodySlot.querySelector(`#${id}`);
         if (!target) return;
-        const targetTop = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 108;
+        const targetTop =
+          target.getBoundingClientRect().top -
+          container.getBoundingClientRect().top +
+          container.scrollTop -
+          108;
         container.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
       });
       navStrip.appendChild(btn);
@@ -1131,7 +1210,9 @@
       createKpiTile(
         "Bewegungszeit",
         formatDurationCompact(movingS),
-        pauseS >= 30 ? `Pause ${formatDurationCompact(pauseS)}` : `Gesamt ${formatDurationCompact(elapsedS)}`
+        pauseS >= 30
+          ? `Pause ${formatDurationCompact(pauseS)}`
+          : `Gesamt ${formatDurationCompact(elapsedS)}`
       )
     );
 
@@ -1158,7 +1239,9 @@
     if (detailed?.normalizedPowerW) {
       const ifVal = detailed.normalizedPowerW / ftpW;
       const tssVal =
-        movingS > 0 ? Math.round((movingS * detailed.normalizedPowerW * ifVal) / (ftpW * 3600) * 100) : null;
+        movingS > 0
+          ? Math.round(((movingS * detailed.normalizedPowerW * ifVal) / (ftpW * 3600)) * 100)
+          : null;
       kpiGrid.appendChild(
         createKpiTile(
           "Normalized Power",
@@ -1168,10 +1251,17 @@
       );
       if (tssVal !== null) {
         kpiGrid.appendChild(
+          createKpiTile("Belastung (TSS)", String(tssVal), `Basis ${ftpW} W FTP`)
+        );
+      }
+    } else if (detailed?.hasHr) {
+      const hrTss = computeHrTss(detailed.points, restingHr, maxHr);
+      if (hrTss !== null) {
+        kpiGrid.appendChild(
           createKpiTile(
-            "Belastung (TSS)",
-            String(tssVal),
-            `Basis ${ftpW} W FTP`
+            "Belastung (hrTSS)",
+            String(hrTss),
+            restingHr ? `HF-Reserve ${restingHr}–${maxHr}` : `Basis ${maxHr} bpm Max-HF`
           )
         );
       }
@@ -1207,7 +1297,6 @@
     bodySlot.appendChild(secOverview);
     addNavPill("analysis-sec-overview", "Übersicht");
 
-    // Ab hier sind GPX-Punkte nötig
     if (!detailed || detailed.points.length < 2) {
       return;
     }
@@ -1222,7 +1311,6 @@
         title: "Höhe (m)",
         color: "#64748b",
         fill: "rgba(100, 116, 139, 0.16)",
-        unit: "m",
         getValue: (p) => p.ele,
         formatTick: (v) => `${Math.round(v)} m`
       });
@@ -1234,7 +1322,6 @@
           title: "Pace (min/km)",
           color: "#0284c7",
           fill: "rgba(2, 132, 199, 0.12)",
-          unit: "min/km",
           reverseY: true,
           getValue: (p) => (p.speedKmh && p.speedKmh >= 3 ? Math.min(15, 60 / p.speedKmh) : null),
           formatTick: (v) => formatPaceFromSecPerKm(v * 60).replace(" /km", "")
@@ -1245,7 +1332,6 @@
           title: "Geschwindigkeit (km/h)",
           color: "#0284c7",
           fill: "rgba(2, 132, 199, 0.12)",
-          unit: "km/h",
           getValue: (p) => p.speedKmh,
           formatTick: (v) => `${Math.round(v)}`
         });
@@ -1257,7 +1343,6 @@
         title: "Leistung (Watt)",
         color: "#7c3aed",
         fill: "rgba(124, 58, 237, 0.12)",
-        unit: "W",
         getValue: (p) => p.power,
         formatTick: (v) => `${Math.round(v)} W`
       });
@@ -1268,7 +1353,6 @@
         title: "Herzfrequenz (bpm)",
         color: "#dc2626",
         fill: "rgba(220, 38, 38, 0.11)",
-        unit: "bpm",
         getValue: (p) => p.hr,
         formatTick: (v) => `${Math.round(v)}`
       });
@@ -1279,7 +1363,6 @@
         title: "Trittfrequenz (rpm)",
         color: "#059669",
         fill: "rgba(5, 150, 105, 0.10)",
-        unit: "rpm",
         getValue: (p) => (p.cad !== null && p.cad > 0 ? p.cad : null),
         formatTick: (v) => `${Math.round(v)}`
       });
@@ -1301,7 +1384,8 @@
 
       const liveBar = document.createElement("div");
       liveBar.className = "analysis-live-readout";
-      liveBar.textContent = "Auf eine Kurve tippen oder fahren, um genaue Messwerte & Kartenposition zu sehen.";
+      liveBar.textContent =
+        "Auf eine Kurve tippen oder fahren, um genaue Messwerte & Kartenposition zu sehen.";
       secCharts.appendChild(liveBar);
 
       const useDistanceAxis = detailed.totalDistM >= 200;
@@ -1389,14 +1473,10 @@
             animation: false,
             interaction: { mode: "nearest", axis: "x", intersect: false },
             onHover: (_ev, elements) => {
-              if (elements && elements.length > 0) {
-                showLivePoint(elements[0].index);
-              }
+              if (elements && elements.length > 0) showLivePoint(elements[0].index);
             },
             onClick: (_ev, elements) => {
-              if (elements && elements.length > 0) {
-                showLivePoint(elements[0].index);
-              }
+              if (elements && elements.length > 0) showLivePoint(elements[0].index);
             },
             plugins: {
               legend: { display: false },
@@ -1414,9 +1494,7 @@
                   color: "#6b7280",
                   font: { size: 11 },
                   callback: (v) =>
-                    useDistanceAxis
-                      ? `${Number(v).toFixed(0)} km`
-                      : `${Math.round(v)} min`
+                    useDistanceAxis ? `${Number(v).toFixed(0)} km` : `${Math.round(v)} min`
                 }
               },
               y: {
@@ -1469,9 +1547,7 @@
       btn5.textContent = "5 km";
 
       stepToggle.appendChild(btn1);
-      if (detailed.totalDistM >= 5000) {
-        stepToggle.appendChild(btn5);
-      }
+      if (detailed.totalDistM >= 5000) stepToggle.appendChild(btn5);
 
       spHead.appendChild(spTitle);
       spHead.appendChild(stepToggle);
@@ -1531,7 +1607,6 @@
           const tr = document.createElement("tr");
           if (detailed.hasRealGps) tr.className = "split-row-clickable";
 
-          // Abschnitt + Tempo-Balken
           const tdLbl = document.createElement("td");
           const lblDiv = document.createElement("div");
           lblDiv.className = "split-label-text";
@@ -1549,7 +1624,6 @@
           tdLbl.appendChild(barTrack);
           tr.appendChild(tdLbl);
 
-          // Tempo / Pace
           const tdSpd = document.createElement("td");
           tdSpd.className = "stats-col-num stats-col-strong";
           tdSpd.textContent = isRun
@@ -1557,7 +1631,6 @@
             : formatSpeed(sp.speedKmh);
           tr.appendChild(tdSpd);
 
-          // Höhenmeter netto
           const tdEle = document.createElement("td");
           tdEle.className = "stats-col-num";
           const net = sp.ascentM - sp.descentM;
@@ -1645,7 +1718,7 @@
     }
 
     // ------------------------------------------------------------------------
-    // SEKTION 4: LEISTUNGS- & PULSZONEN
+    // SEKTION 4: LEISTUNGS- & PULSZONEN (INKL. KARVONEN & PROFIL-SYNC)
     // ------------------------------------------------------------------------
     if (detailed.hasPower || detailed.hasHr) {
       const secZones = document.createElement("section");
@@ -1662,13 +1735,14 @@
       const refBtn = document.createElement("button");
       refBtn.type = "button";
       refBtn.className = "btn btn-ghost btn-sm";
-      refBtn.textContent = `Basis: ${ftpW} W / ${maxHr} bpm ✎`;
+      refBtn.textContent = restingHr
+        ? `Basis: ${ftpW} W · ${restingHr}–${maxHr} bpm ✎`
+        : `Basis: ${ftpW} W · ${maxHr} bpm ✎`;
 
       zHead.appendChild(zTitle);
       zHead.appendChild(refBtn);
       secZones.appendChild(zHead);
 
-      // Kompakter Inline-Editor für persönliche Referenzwerte (FTP & Max-HF)
       const refEditor = document.createElement("form");
       refEditor.className = "analysis-ref-editor hidden";
 
@@ -1676,20 +1750,32 @@
       ftpInput.type = "number";
       ftpInput.min = "50";
       ftpInput.max = "600";
+      ftpInput.inputMode = "numeric";
       ftpInput.value = String(ftpW);
-      ftpInput.setAttribute("aria-label", "FTP in Watt");
 
       const hrInput = document.createElement("input");
       hrInput.type = "number";
       hrInput.min = "120";
       hrInput.max = "230";
+      hrInput.inputMode = "numeric";
       hrInput.value = String(maxHr);
-      hrInput.setAttribute("aria-label", "Maximale Herzfrequenz");
+
+      const restInput = document.createElement("input");
+      restInput.type = "number";
+      restInput.min = "30";
+      restInput.max = "110";
+      restInput.inputMode = "numeric";
+      restInput.placeholder = "optional";
+      restInput.value = restingHr !== null ? String(restingHr) : "";
 
       const saveRefBtn = document.createElement("button");
       saveRefBtn.type = "submit";
       saveRefBtn.className = "btn btn-primary btn-sm";
-      saveRefBtn.textContent = "Übernehmen";
+      saveRefBtn.textContent = isOwner ? "Im Profil speichern" : "Für Ansicht anwenden";
+
+      const refMsg = document.createElement("span");
+      refMsg.className = "msg msg-error hidden";
+      refMsg.style.width = "100%";
 
       const ftpLabel = document.createElement("label");
       ftpLabel.className = "analysis-ref-field";
@@ -1701,18 +1787,73 @@
       hrLabel.textContent = "Max-HF";
       hrLabel.appendChild(hrInput);
 
+      const restLabel = document.createElement("label");
+      restLabel.className = "analysis-ref-field";
+      restLabel.textContent = "Ruhepuls";
+      restLabel.appendChild(restInput);
+
       refEditor.appendChild(ftpLabel);
       refEditor.appendChild(hrLabel);
+      refEditor.appendChild(restLabel);
       refEditor.appendChild(saveRefBtn);
+      refEditor.appendChild(refMsg);
       secZones.appendChild(refEditor);
 
       refBtn.addEventListener("click", () => {
         refEditor.classList.toggle("hidden");
       });
 
-      refEditor.addEventListener("submit", (e) => {
+      refEditor.addEventListener("submit", async (e) => {
         e.preventDefault();
-        setLocalRefs(Number(ftpInput.value), Number(hrInput.value));
+        refMsg.textContent = "";
+        refMsg.classList.add("hidden");
+
+        const newFtp = Math.round(Number(ftpInput.value));
+        const newMaxHr = Math.round(Number(hrInput.value));
+        const rawRest = restInput.value.trim();
+        const newRestHr = rawRest ? Math.round(Number(rawRest)) : null;
+
+        if (!Number.isFinite(newFtp) || newFtp < 50 || newFtp > 600) {
+          refMsg.textContent = "FTP muss zwischen 50 und 600 W liegen.";
+          refMsg.classList.remove("hidden");
+          return;
+        }
+        if (!Number.isFinite(newMaxHr) || newMaxHr < 120 || newMaxHr > 230) {
+          refMsg.textContent = "Max-HF muss zwischen 120 und 230 bpm liegen.";
+          refMsg.classList.remove("hidden");
+          return;
+        }
+        if (
+          newRestHr !== null &&
+          (!Number.isFinite(newRestHr) || newRestHr < 30 || newRestHr > 110 || newRestHr >= newMaxHr - 15)
+        ) {
+          refMsg.textContent = "Ruhepuls muss zwischen 30 und 110 bpm und unter Max-HF liegen.";
+          refMsg.classList.remove("hidden");
+          return;
+        }
+
+        if (isOwner) {
+          saveRefBtn.disabled = true;
+          saveRefBtn.textContent = "Speichere…";
+          try {
+            await saveOwnRefsToProfile(newFtp, newMaxHr, newRestHr);
+            tempRefOverride = null;
+          } catch (err) {
+            saveRefBtn.disabled = false;
+            saveRefBtn.textContent = "Im Profil speichern";
+            refMsg.textContent = `Speichern fehlgeschlagen: ${err.message}`;
+            refMsg.classList.remove("hidden");
+            return;
+          }
+        } else {
+          tempRefOverride = {
+            ftpW: newFtp,
+            maxHr: newMaxHr,
+            restingHr: newRestHr,
+            isOwner: false
+          };
+        }
+
         renderAnalysisSections({
           container,
           navStrip,
@@ -1730,7 +1871,12 @@
       zonesGrid.className = "analysis-zones-grid";
 
       if (detailed.hasPower) {
-        const pDist = computeZoneDistribution(detailed.points, "power", ftpW, POWER_ZONES);
+        const pDist = computeZoneDistribution(
+          detailed.points,
+          "power",
+          POWER_ZONES,
+          (w) => w / ftpW
+        );
         zonesGrid.appendChild(
           createZoneCard("Leistungszonen (FTP)", pDist.zones, (z) => {
             if (z.min === 0) return `< ${Math.round(z.max * ftpW)} W`;
@@ -1741,14 +1887,38 @@
       }
 
       if (detailed.hasHr) {
-        const hrDist = computeZoneDistribution(detailed.points, "hr", maxHr, HR_ZONES);
-        zonesGrid.appendChild(
-          createZoneCard("Herzfrequenzzonen", hrDist.zones, (z) => {
-            if (z.min === 0) return `< ${Math.round(z.max * maxHr)} bpm`;
-            if (z.max >= 5) return `> ${Math.round(z.min * maxHr)} bpm`;
-            return `${Math.round(z.min * maxHr)}–${Math.round(z.max * maxHr)} bpm`;
-          })
-        );
+        if (restingHr !== null) {
+          const reserve = maxHr - restingHr;
+          const hrDist = computeZoneDistribution(
+            detailed.points,
+            "hr",
+            HR_ZONES_HRR,
+            (hr) => (hr - restingHr) / reserve
+          );
+          zonesGrid.appendChild(
+            createZoneCard(`Herzfrequenzzonen (Karvonen · RP ${restingHr})`, hrDist.zones, (z) => {
+              if (z.min === 0) return `< ${Math.round(restingHr + z.max * reserve)} bpm`;
+              if (z.max >= 5) return `> ${Math.round(restingHr + z.min * reserve)} bpm`;
+              return `${Math.round(restingHr + z.min * reserve)}–${Math.round(
+                restingHr + z.max * reserve
+              )} bpm`;
+            })
+          );
+        } else {
+          const hrDist = computeZoneDistribution(
+            detailed.points,
+            "hr",
+            HR_ZONES_MAX,
+            (hr) => hr / maxHr
+          );
+          zonesGrid.appendChild(
+            createZoneCard("Herzfrequenzzonen (% Max-HF)", hrDist.zones, (z) => {
+              if (z.min === 0) return `< ${Math.round(z.max * maxHr)} bpm`;
+              if (z.max >= 5) return `> ${Math.round(z.min * maxHr)} bpm`;
+              return `${Math.round(z.min * maxHr)}–${Math.round(z.max * maxHr)} bpm`;
+            })
+          );
+        }
       }
 
       secZones.appendChild(zonesGrid);
@@ -1800,12 +1970,8 @@
         paceGrid.className = "analysis-bests-grid";
 
         detailed.paceBests.forEach((b) => {
-          const sub = isRun
-            ? formatPaceFromSecPerKm(b.secPerKm)
-            : formatSpeed(b.kmh);
-          paceGrid.appendChild(
-            createKpiTile(b.label, formatDuration(b.seconds), sub)
-          );
+          const sub = isRun ? formatPaceFromSecPerKm(b.secPerKm) : formatSpeed(b.kmh);
+          paceGrid.appendChild(createKpiTile(b.label, formatDuration(b.seconds), sub));
         });
         secBests.appendChild(paceGrid);
       }

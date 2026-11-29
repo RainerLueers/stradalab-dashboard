@@ -126,112 +126,342 @@
         <div id="feed-list" class="feed-list"></div>
       </section>
 
-      <!-- TAB 1B: MONATS- & JAHRESSTATISTIK -->
+      <!-- TAB 1B: CLUB-STATISTIK & MEIN TRAINING -->
       <section id="tab-stats" class="tab-panel hidden">
-        <div class="stats-toolbar">
-          <div class="stats-toolbar-left">
-            <div class="segmented" role="group" aria-label="Zeitraum">
-              <button type="button" id="stats-mode-month" class="segmented-btn active">Monat</button>
-              <button type="button" id="stats-mode-year" class="segmented-btn">Jahr</button>
+        <!-- Hauptumschalter: Club vs. Mein Training + Handbuch-Button -->
+        <div class="stats-scope-bar">
+          <div class="segmented stats-scope-segmented" role="group" aria-label="Statistik-Bereich">
+            <button type="button" id="stats-scope-club" class="segmented-btn active">Club</button>
+            <button type="button" id="stats-scope-personal" class="segmented-btn">Mein Training</button>
+          </div>
+          <a
+            href="StradaLab_Analyse_Handbuch.pdf"
+            target="_blank"
+            rel="noopener"
+            class="help-icon-btn"
+            title="Handbuch zur Analyse"
+            data-tooltip="Handbuch zur Analyse"
+            aria-label="Handbuch zur Analyse (PDF öffnen)"
+          >?</a>
+        </div>
+
+        <!-- ================================================================
+             ANSICHT A: CLUB-STATISTIK (WOCHE / MONAT / JAHR)
+             ================================================================ -->
+        <div id="stats-view-club">
+          <div class="stats-toolbar">
+            <div class="stats-toolbar-left">
+              <div class="segmented" role="group" aria-label="Zeitraum">
+                <button type="button" id="stats-mode-week" class="segmented-btn">Woche</button>
+                <button type="button" id="stats-mode-month" class="segmented-btn active">Monat</button>
+                <button type="button" id="stats-mode-year" class="segmented-btn">Jahr</button>
+              </div>
+
+              <div id="stats-week-nav" class="week-stepper hidden">
+                <button type="button" id="stats-week-prev" class="btn btn-ghost btn-sm" aria-label="Vorherige Woche">‹</button>
+                <span id="stats-week-label" class="week-stepper-label">KW –</span>
+                <button type="button" id="stats-week-next" class="btn btn-ghost btn-sm" aria-label="Nächste Woche">›</button>
+                <button type="button" id="stats-week-today" class="btn btn-ghost btn-sm hidden">Heute</button>
+              </div>
+
+              <select id="stats-month" aria-label="Monat wählen"></select>
+              <select id="stats-year" aria-label="Jahr wählen"></select>
             </div>
-            <select id="stats-month" aria-label="Monat wählen"></select>
-            <select id="stats-year" aria-label="Jahr wählen"></select>
-          </div>
 
-          <div class="stats-toolbar-right">
-            <select id="stats-sport" aria-label="Sportart filtern">
-              <option value="">Alle Sportarten</option>
-              <option value="ride">Rennrad</option>
-              <option value="gravel">Gravel</option>
-              <option value="mtb">MTB</option>
-              <option value="indoor">Indoor</option>
-              <option value="run">Laufen</option>
-              <option value="other">Sonstiges</option>
-            </select>
-          </div>
-        </div>
-
-        <p id="stats-status" class="muted hidden"></p>
-
-        <div class="kpi-grid">
-          <div class="card kpi-card">
-            <span class="stat-label">Club-Distanz</span>
-            <span id="kpi-distance" class="kpi-value">0,0 km</span>
-          </div>
-          <div class="card kpi-card">
-            <span class="stat-label">Höhenmeter</span>
-            <span id="kpi-elevation" class="kpi-value">0 m</span>
-          </div>
-          <div class="card kpi-card">
-            <span class="stat-label">Fahrten</span>
-            <span id="kpi-rides" class="kpi-value">0</span>
-          </div>
-          <div class="card kpi-card">
-            <span class="stat-label">Bewegungszeit</span>
-            <span id="kpi-time" class="kpi-value">0:00 h</span>
-          </div>
-        </div>
-
-        <div class="card stats-chart-card">
-          <div class="stats-card-header">
-            <div>
-              <h2 id="stats-chart-title">Monatsverlauf</h2>
-              <span class="muted-inline">Klick auf einen Balken öffnet den jeweiligen Monat.</span>
-            </div>
-            <select id="stats-chart-metric" aria-label="Diagramm-Kennzahl">
-              <option value="distance">Distanz (km)</option>
-              <option value="elevation">Höhenmeter (m)</option>
-              <option value="rides">Fahrten</option>
-            </select>
-          </div>
-          <div class="stats-chart-box">
-            <canvas id="stats-monthly-chart"></canvas>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="stats-card-header">
-            <div>
-              <h2>Rangliste pro Mitglied – <span id="stats-period-label"></span></h2>
-              <span id="stats-active-count" class="muted-inline"></span>
+            <div class="stats-toolbar-right">
+              <select id="stats-sport" aria-label="Sportart filtern">
+                <option value="">Alle Sportarten</option>
+                <option value="ride">Rennrad</option>
+                <option value="gravel">Gravel</option>
+                <option value="mtb">MTB</option>
+                <option value="indoor">Indoor</option>
+                <option value="run">Laufen</option>
+                <option value="other">Sonstiges</option>
+              </select>
             </div>
           </div>
 
-          <div class="stats-table-wrap">
-            <table class="stats-table">
-              <thead>
-                <tr>
-                  <th class="stats-col-rank">#</th>
-                  <th>Mitglied</th>
-                  <th class="stats-col-num">
-                    <button type="button" class="stats-sort-btn" data-sort="rides">
-                      Fahrten <span class="sort-arrow"></span>
-                    </button>
-                  </th>
-                  <th class="stats-col-num">
-                    <button type="button" class="stats-sort-btn active" data-sort="distance_m">
-                      Distanz <span class="sort-arrow">↓</span>
-                    </button>
-                  </th>
-                  <th class="stats-col-num">
-                    <button type="button" class="stats-sort-btn" data-sort="elevation_gain_m">
-                      Höhenmeter <span class="sort-arrow"></span>
-                    </button>
-                  </th>
-                  <th class="stats-col-num">
-                    <button type="button" class="stats-sort-btn" data-sort="moving_time_s">
-                      Zeit <span class="sort-arrow"></span>
-                    </button>
-                  </th>
-                </tr>
-              </thead>
-              <tbody id="stats-table-body"></tbody>
-            </table>
+          <p id="stats-status" class="muted hidden"></p>
+
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <span class="stat-label">Club-Distanz</span>
+              <span id="kpi-distance" class="kpi-value">0,0 km</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="stat-label">Höhenmeter</span>
+              <span id="kpi-elevation" class="kpi-value">0 m</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="stat-label">Fahrten</span>
+              <span id="kpi-rides" class="kpi-value">0</span>
+            </div>
+            <div class="card kpi-card">
+              <span class="stat-label">Bewegungszeit</span>
+              <span id="kpi-time" class="kpi-value">0:00 h</span>
+            </div>
           </div>
 
-          <p class="stats-footnote">
-            Gezählt werden alle für dich sichtbaren Aktivitäten (Club, eigene und für dich freigegebene Touren).
-          </p>
+          <div class="card stats-chart-card">
+            <div class="stats-card-header">
+              <div>
+                <h2 id="stats-chart-title">Monatsverlauf</h2>
+                <span id="stats-chart-hint" class="muted-inline">Klick auf einen Balken öffnet den jeweiligen Monat.</span>
+              </div>
+              <select id="stats-chart-metric" aria-label="Diagramm-Kennzahl">
+                <option value="distance">Distanz (km)</option>
+                <option value="elevation">Höhenmeter (m)</option>
+                <option value="rides">Fahrten</option>
+              </select>
+            </div>
+            <div class="stats-chart-box">
+              <canvas id="stats-monthly-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="stats-card-header">
+              <div>
+                <h2>Rangliste pro Mitglied – <span id="stats-period-label"></span></h2>
+                <span id="stats-active-count" class="muted-inline"></span>
+              </div>
+            </div>
+
+            <div class="stats-table-wrap">
+              <table class="stats-table">
+                <thead>
+                  <tr>
+                    <th class="stats-col-rank">#</th>
+                    <th>Mitglied</th>
+                    <th class="stats-col-num">
+                      <button type="button" class="stats-sort-btn" data-sort="rides">
+                        Fahrten <span class="sort-arrow"></span>
+                      </button>
+                    </th>
+                    <th class="stats-col-num">
+                      <button type="button" class="stats-sort-btn active" data-sort="distance_m">
+                        Distanz <span class="sort-arrow">↓</span>
+                      </button>
+                    </th>
+                    <th class="stats-col-num">
+                      <button type="button" class="stats-sort-btn" data-sort="elevation_gain_m">
+                        Höhenmeter <span class="sort-arrow"></span>
+                      </button>
+                    </th>
+                    <th class="stats-col-num">
+                      <button type="button" class="stats-sort-btn" data-sort="moving_time_s">
+                        Zeit <span class="sort-arrow"></span>
+                      </button>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody id="stats-table-body"></tbody>
+              </table>
+            </div>
+
+            <div id="stats-club-highlights" class="club-highlights hidden"></div>
+
+            <p class="stats-footnote">
+              Gezählt werden alle für dich sichtbaren Aktivitäten (Club, eigene und für dich freigegebene Touren).
+            </p>
+          </div>
+        </div>
+
+        <!-- ================================================================
+             ANSICHT B: MEIN TRAINING (12 WOCHEN, KALENDER, JAHRESVERGLEICH)
+             ================================================================ -->
+        <div id="stats-view-personal" class="hidden">
+          <div class="stats-toolbar">
+            <div class="stats-toolbar-left">
+              <select id="personal-year" aria-label="Trainingsjahr wählen"></select>
+              <select id="personal-sport" aria-label="Sportart filtern">
+                <option value="">Alle Sportarten</option>
+                <option value="ride">Rennrad</option>
+                <option value="gravel">Gravel</option>
+                <option value="mtb">MTB</option>
+                <option value="indoor">Indoor</option>
+                <option value="run">Laufen</option>
+                <option value="other">Sonstiges</option>
+              </select>
+            </div>
+          </div>
+
+          <p id="personal-status" class="muted hidden"></p>
+
+          <!-- Persönliche Jahres-KPIs + Vorjahresvergleich (YTD) -->
+          <div class="kpi-grid">
+            <div class="card kpi-card">
+              <span class="stat-label">Meine Distanz</span>
+              <span id="p-kpi-distance" class="kpi-value">0,0 km</span>
+              <span id="p-kpi-distance-delta" class="kpi-delta"></span>
+            </div>
+            <div class="card kpi-card">
+              <span class="stat-label">Höhenmeter</span>
+              <span id="p-kpi-elevation" class="kpi-value">0 m</span>
+              <span id="p-kpi-elevation-delta" class="kpi-delta"></span>
+            </div>
+            <div class="card kpi-card">
+              <span class="stat-label">Einheiten</span>
+              <span id="p-kpi-rides" class="kpi-value">0</span>
+              <span id="p-kpi-rides-delta" class="kpi-delta"></span>
+            </div>
+            <div class="card kpi-card">
+              <span class="stat-label">Trainingszeit</span>
+              <span id="p-kpi-time" class="kpi-value">0:00 h</span>
+              <span id="p-kpi-time-delta" class="kpi-delta"></span>
+            </div>
+          </div>
+          
+          <!-- Persönliche Wochen- & Jahresziele -->
+          <div class="card stats-chart-card" id="personal-goals-card">
+            <div class="stats-card-header">
+              <div>
+                <h2>Meine Ziele</h2>
+                <span class="muted-inline">Fortschritt inkl. zeitlichem Soll-Marker für das laufende Jahr.</span>
+              </div>
+              <button type="button" id="goals-edit-btn" class="btn btn-ghost btn-sm">Ziele bearbeiten ✎</button>
+            </div>
+
+            <form id="goals-form" class="goals-form hidden">
+              <div class="goals-form-grid">
+                <label class="field field-sub">
+                  <span>Wochenziel (km)</span>
+                  <input type="number" id="goal-week-km-input" min="5" max="3000" step="1" inputmode="numeric" placeholder="z. B. 150">
+                </label>
+                <label class="field field-sub">
+                  <span>Jahresziel (km)</span>
+                  <input type="number" id="goal-year-km-input" min="50" max="100000" step="1" inputmode="numeric" placeholder="z. B. 5000">
+                </label>
+                <label class="field field-sub">
+                  <span>Jahresziel (Höhenmeter)</span>
+                  <input type="number" id="goal-year-hm-input" min="100" max="1000000" step="100" inputmode="numeric" placeholder="z. B. 30000">
+                </label>
+              </div>
+              <div class="goals-form-actions">
+                <button type="submit" id="goals-save-btn" class="btn btn-primary btn-sm">Ziele speichern</button>
+                <span class="muted-inline">Leeres Feld = Ziel ausblenden</span>
+              </div>
+              <p id="goals-msg" class="msg hidden"></p>
+            </form>
+
+            <div id="goals-display" class="goals-list"></div>
+          </div>
+
+          <!-- Fitness, Ermüdung & Form (CTL / ATL / TSB) -->
+          <div class="card stats-chart-card" id="personal-pmc-card">
+            <div class="stats-card-header">
+              <div>
+                <h2>Fitness, Ermüdung & Form</h2>
+                <span id="pmc-basis-note" class="muted-inline"></span>
+              </div>
+              <select id="pmc-range-select" aria-label="Zeitraum Fitness & Form">
+                <option value="90" selected>Letzte 90 Tage</option>
+                <option value="180">Letzte 6 Monate</option>
+                <option value="365">Letzte 12 Monate</option>
+              </select>
+            </div>
+
+            <div class="pmc-kpi-row">
+              <div class="pmc-kpi pmc-kpi-fitness">
+                <span class="stat-label">Fitness (CTL)</span>
+                <span id="pmc-fitness-val" class="pmc-kpi-val">0</span>
+                <span id="pmc-fitness-trend" class="pmc-kpi-sub">–</span>
+              </div>
+              <div class="pmc-kpi pmc-kpi-fatigue">
+                <span class="stat-label">Ermüdung (ATL)</span>
+                <span id="pmc-fatigue-val" class="pmc-kpi-val">0</span>
+                <span class="pmc-kpi-sub">7-Tage-Last</span>
+              </div>
+              <div class="pmc-kpi pmc-kpi-form">
+                <span class="stat-label">Form (TSB)</span>
+                <span id="pmc-form-val" class="pmc-kpi-val">0</span>
+                <span id="pmc-form-status" class="pmc-kpi-sub">–</span>
+              </div>
+            </div>
+
+            <div class="stats-chart-box stats-chart-box-tall">
+              <canvas id="personal-pmc-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- 12-Wochen-Verlauf -->
+          <div class="card stats-chart-card">
+            <div class="stats-card-header">
+              <div>
+                <h2>Letzte 12 Wochen</h2>
+                <span id="personal-12w-avg" class="muted-inline"></span>
+              </div>
+              <select id="personal-12w-metric" aria-label="12-Wochen-Kennzahl">
+                <option value="distance">Distanz (km)</option>
+                <option value="time">Zeit (h)</option>
+                <option value="elevation">Höhenmeter (m)</option>
+                <option value="rides">Einheiten</option>
+              </select>
+            </div>
+            <div class="stats-chart-box">
+              <canvas id="personal-12w-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Trainingskalender -->
+          <div class="card stats-chart-card">
+            <div class="stats-card-header">
+              <div>
+                <h2>Trainingskalender</h2>
+                <span id="cal-month-summary" class="muted-inline"></span>
+              </div>
+              <div class="week-stepper">
+                <button type="button" id="cal-prev-btn" class="btn btn-ghost btn-sm" aria-label="Vorheriger Monat">‹</button>
+                <span id="cal-month-label" class="week-stepper-label">–</span>
+                <button type="button" id="cal-next-btn" class="btn btn-ghost btn-sm" aria-label="Nächster Monat">›</button>
+                <button type="button" id="cal-today-btn" class="btn btn-ghost btn-sm hidden">Heute</button>
+              </div>
+            </div>
+
+            <div class="cal-weekdays">
+              <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+            </div>
+            <div id="cal-grid" class="cal-grid"></div>
+
+            <div class="cal-legend">
+              <span><i class="cal-legend-dot" style="background:#fc4c02"></i>Rennrad</span>
+              <span><i class="cal-legend-dot" style="background:#d97706"></i>Gravel</span>
+              <span><i class="cal-legend-dot" style="background:#16a34a"></i>MTB</span>
+              <span><i class="cal-legend-dot" style="background:#7c3aed"></i>Indoor</span>
+              <span><i class="cal-legend-dot" style="background:#0284c7"></i>Laufen</span>
+            </div>
+
+            <div id="cal-day-detail" class="cal-day-detail hidden"></div>
+          </div>
+
+          <!-- Jahresvergleich (kumulierte Kurve) -->
+          <div class="card stats-chart-card">
+            <div class="stats-card-header">
+              <div>
+                <h2 id="personal-ytd-title">Jahresvergleich</h2>
+                <span id="personal-ytd-delta" class="muted-inline"></span>
+              </div>
+              <select id="personal-ytd-metric" aria-label="Jahresvergleich-Kennzahl">
+                <option value="distance">Distanz (km)</option>
+                <option value="elevation">Höhenmeter (m)</option>
+                <option value="time">Zeit (h)</option>
+              </select>
+            </div>
+            <div class="stats-chart-box stats-chart-box-tall">
+              <canvas id="personal-ytd-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Persönliche Bestwerte -->
+          <div class="card">
+            <div class="stats-card-header">
+              <div>
+                <h2 id="personal-records-title">Persönliche Bestwerte</h2>
+                <span class="muted-inline">Tipp auf eine Tour öffnet die Detail-Analyse.</span>
+              </div>
+            </div>
+            <div id="personal-records-grid" class="records-grid"></div>
+          </div>
         </div>
       </section>
 
@@ -264,6 +494,27 @@
                     <input type="color" id="profile-color" value="#fc4c02">
                     <span id="profile-preview" class="avatar"></span>
                   </div>
+                </div>
+
+				<div class="field">
+                  <span>Leistungsdaten für Auswertungen (optional)</span>
+                  <div class="form-row-3">
+                    <label class="field field-sub">
+                      <span>FTP (Watt)</span>
+                      <input type="number" id="profile-ftp" min="50" max="600" step="1" inputmode="numeric" placeholder="z. B. 250">
+                    </label>
+                    <label class="field field-sub">
+                      <span>Max-HF (bpm)</span>
+                      <input type="number" id="profile-max-hr" min="120" max="230" step="1" inputmode="numeric" placeholder="z. B. 185">
+                    </label>
+                    <label class="field field-sub">
+                      <span>Ruhepuls (bpm)</span>
+                      <input type="number" id="profile-resting-hr" min="30" max="110" step="1" inputmode="numeric" placeholder="z. B. 52">
+                    </label>
+                  </div>
+                  <span class="muted-inline">
+                    Basis für Leistungs- und Pulszonen (mit Ruhepuls nach Karvonen), NP/IF/TSS sowie Fitness & Form.
+                  </span>
                 </div>
 
                 <div class="field">
@@ -589,16 +840,16 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="config.js?v=1.3.2"></script>
-  <script src="app.js?v=1.3.2"></script>
-  <script src="gpx.js?v=1.3.2"></script>
-  <script src="fit.js?v=1.3.2"></script>
-  <script src="weather.js?v=1.3.2"></script>
-  <script src="analysis.js?v=1.3.2"></script>
-  <script src="feed.js?v=1.3.2"></script>
-  <script src="stats.js?v=1.3.2"></script>
-  <script src="admin.js?v=1.3.2"></script>
-  <script src="garmin.js?v=1.3.2"></script>
-  <script src="spinnr.js?v=1.3.2"></script>
+  <script src="config.js?v=1.4.0"></script>
+  <script src="app.js?v=1.4.0"></script>
+  <script src="gpx.js?v=1.4.0"></script>
+  <script src="fit.js?v=1.4.0"></script>
+  <script src="weather.js?v=1.4.0"></script>
+  <script src="analysis.js?v=1.4.0"></script>
+  <script src="feed.js?v=1.4.0"></script>
+  <script src="stats.js?v=1.4.0"></script>
+  <script src="admin.js?v=1.4.0"></script>
+  <script src="garmin.js?v=1.4.0"></script>
+  <script src="spinnr.js?v=1.4.0"></script>
 </body>
 </html>

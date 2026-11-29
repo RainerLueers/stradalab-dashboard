@@ -41,6 +41,9 @@
   const profileVisibility = document.getElementById("profile-visibility");
   const profileColor = document.getElementById("profile-color");
   const profilePreview = document.getElementById("profile-preview");
+  const profileFtp = document.getElementById("profile-ftp");
+  const profileMaxHr = document.getElementById("profile-max-hr");
+  const profileRestingHr = document.getElementById("profile-resting-hr");
   const profileNotifyComments = document.getElementById("profile-notify-comments");
   const profileNotifyKudos = document.getElementById("profile-notify-kudos");
   const profileSaveBtn = document.getElementById("profile-save-btn");
@@ -296,7 +299,18 @@
     await sb.auth.signOut();
   });
 
-  // Profil speichern (inkl. Benachrichtigungs-Schalter)
+function parseOptionalInt(inputEl, min, max, label) {
+    if (!inputEl) return { ok: true, value: null };
+    const raw = inputEl.value.trim();
+    if (!raw) return { ok: true, value: null };
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < min || n > max) {
+      return { ok: false, error: `${label} muss zwischen ${min} und ${max} liegen.` };
+    }
+    return { ok: true, value: n };
+  }
+
+  // Profil speichern (inkl. Leistungsdaten & Benachrichtigungs-Schalter)
   profileForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     clearMessage(profileMsg);
@@ -307,6 +321,37 @@
       return;
     }
 
+    const ftpRes = parseOptionalInt(profileFtp, 50, 600, "FTP (Watt)");
+    if (!ftpRes.ok) {
+      showMessage(profileMsg, ftpRes.error, "error");
+      return;
+    }
+
+    const maxHrRes = parseOptionalInt(profileMaxHr, 120, 230, "Max-HF");
+    if (!maxHrRes.ok) {
+      showMessage(profileMsg, maxHrRes.error, "error");
+      return;
+    }
+
+    const restHrRes = parseOptionalInt(profileRestingHr, 30, 110, "Ruhepuls");
+    if (!restHrRes.ok) {
+      showMessage(profileMsg, restHrRes.error, "error");
+      return;
+    }
+
+    if (
+      restHrRes.value !== null &&
+      maxHrRes.value !== null &&
+      restHrRes.value >= maxHrRes.value - 15
+    ) {
+      showMessage(
+        profileMsg,
+        "Der Ruhepuls muss deutlich unter der maximalen Herzfrequenz liegen.",
+        "error"
+      );
+      return;
+    }
+
     profileSaveBtn.disabled = true;
     const { data, error } = await sb
       .from("profiles")
@@ -314,6 +359,9 @@
         display_name: displayName,
         avatar_color: profileColor.value,
         default_visibility: profileVisibility.value,
+        ftp_w: ftpRes.value,
+        max_hr_bpm: maxHrRes.value,
+        resting_hr_bpm: restHrRes.value,
         notify_comments: profileNotifyComments ? profileNotifyComments.checked : true,
         notify_kudos: profileNotifyKudos ? profileNotifyKudos.checked : true
       })
@@ -394,11 +442,20 @@
     navAvatar.style.backgroundColor = state.profile.avatar_color;
   }
 
-  function renderProfileForm() {
+ function renderProfileForm() {
     if (!state.profile) return;
     profileName.value = state.profile.display_name;
     profileVisibility.value = state.profile.default_visibility;
     profileColor.value = state.profile.avatar_color;
+    if (profileFtp) {
+      profileFtp.value = state.profile.ftp_w ?? "";
+    }
+    if (profileMaxHr) {
+      profileMaxHr.value = state.profile.max_hr_bpm ?? "";
+    }
+    if (profileRestingHr) {
+      profileRestingHr.value = state.profile.resting_hr_bpm ?? "";
+    }
     if (profileNotifyComments) {
       profileNotifyComments.checked = state.profile.notify_comments !== false;
     }
@@ -407,6 +464,10 @@
     }
     updateAvatarPreview();
   }
+
+  window.addEventListener("strada:profile-updated", () => {
+    renderProfileForm();
+  });
 
   function renderFriendsList() {
     friendsList.textContent = "";
