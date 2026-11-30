@@ -283,21 +283,21 @@
   }
 
   async function openTourAnalysisById(tourId) {
-    const app = window.StradaApp;
-    if (!app?.sb || !tourId || !window.StradaAnalysis?.open) return;
+  const app = window.StradaApp;
+  if (!app?.sb || !tourId || !window.StradaAnalysis?.open) return;
 
-    const { data, error } = await app.sb
-      .from("tours")
-      .select("*, author:profiles!tours_user_id_fkey(id, display_name, avatar_color)")
-      .eq("id", tourId)
-      .single();
+  const { data, error } = await app.sb
+    .from("tours")
+    .select("*")
+    .eq("id", tourId)
+    .single();
 
-    if (error || !data) {
-      alert("Tour-Details konnten nicht geladen werden.");
-      return;
-    }
-    window.StradaAnalysis.open(data);
+  if (error || !data) {
+    alert("Tour-Details konnten nicht geladen werden.");
+    return;
   }
+  window.StradaAnalysis.open(data);
+}
 
   // ==========================================================================
   // DROPDOWNS & MODUS-UI
@@ -2100,9 +2100,7 @@
     }
 
     app.profile = data;
-    const idx = app.members.findIndex((m) => m.id === data.id);
-    if (idx >= 0) app.members[idx] = data;
-
+  
     goalsForm.classList.add("hidden");
     renderPersonalDashboard();
   });

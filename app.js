@@ -21,6 +21,7 @@
   const joinPassword = document.getElementById("join-password");
   const joinPasswordConfirm = document.getElementById("join-password-confirm");
   const joinNote = document.getElementById("join-note");
+  const joinConsent = document.getElementById("join-consent");
   const joinWebsite = document.getElementById("join-website");
   const joinBtn = document.getElementById("join-btn");
   const joinMsg = document.getElementById("join-msg");
@@ -114,6 +115,16 @@
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
     return clean.slice(0, 2).toUpperCase();
+  }
+
+  function toPublicMember(profileRow) {
+    return {
+      id: profileRow.id,
+      display_name: profileRow.display_name,
+      avatar_color: profileRow.avatar_color,
+      is_admin: Boolean(profileRow.is_admin),
+      is_approved: profileRow.is_approved !== false
+    };
   }
 
   function showMessage(el, text, type) {
@@ -246,6 +257,15 @@
         return;
       }
 
+      if (joinConsent && !joinConsent.checked) {
+        showMessage(
+          joinMsg,
+          "Bitte bestätige die Datenschutzerklärung und die ausdrückliche Einwilligung zur Verarbeitung deiner Trainings- und Herzfrequenzdaten.",
+          "error"
+        );
+        return;
+      }
+
       joinBtn.disabled = true;
       joinBtn.textContent = "Sende Anfrage…";
 
@@ -299,7 +319,7 @@
     await sb.auth.signOut();
   });
 
-function parseOptionalInt(inputEl, min, max, label) {
+  function parseOptionalInt(inputEl, min, max, label) {
     if (!inputEl) return { ok: true, value: null };
     const raw = inputEl.value.trim();
     if (!raw) return { ok: true, value: null };
@@ -378,7 +398,7 @@ function parseOptionalInt(inputEl, min, max, label) {
 
     state.profile = data;
     const idx = state.members.findIndex((m) => m.id === data.id);
-    if (idx >= 0) state.members[idx] = data;
+    if (idx >= 0) state.members[idx] = toPublicMember(data);
     window.dispatchEvent(new CustomEvent("strada:profile-updated"));
     renderHeader();
     showMessage(profileMsg, "Profil gespeichert.", "success");
@@ -442,7 +462,7 @@ function parseOptionalInt(inputEl, min, max, label) {
     navAvatar.style.backgroundColor = state.profile.avatar_color;
   }
 
- function renderProfileForm() {
+  function renderProfileForm() {
     if (!state.profile) return;
     profileName.value = state.profile.display_name;
     profileVisibility.value = state.profile.default_visibility;
@@ -553,20 +573,27 @@ function parseOptionalInt(inputEl, min, max, label) {
     });
   }
 
-  // Mitgliederliste & Freigabeliste aktualisieren (nur freigegebene Mitglieder)
+  // Mitgliederliste (datenminimiert über club_members) & Freigabeliste aktualisieren
   async function reloadMembers() {
     if (!state.user) return;
-    const [membersRes, sharesRes] = await Promise.all([
-      sb.from("profiles").select("*").order("display_name", { ascending: true }),
+    const [profileRes, membersRes, sharesRes] = await Promise.all([
+      sb.from("profiles").select("*").eq("id", state.user.id).maybeSingle(),
+      sb
+        .from("club_members")
+        .select("id, display_name, avatar_color, is_admin, is_approved")
+        .order("display_name", { ascending: true }),
       sb.from("friend_shares").select("friend_id").eq("owner_id", state.user.id)
     ]);
 
-    if (membersRes.error) return;
-
-    const allProfiles = membersRes.data || [];
-    state.profile = allProfiles.find((m) => m.id === state.user.id) || state.profile;
-    state.members = allProfiles.filter((m) => m.is_approved !== false);
-    state.friendIds = new Set((sharesRes.data || []).map((r) => r.friend_id));
+    if (profileRes.data) {
+      state.profile = profileRes.data;
+    }
+    if (!membersRes.error) {
+      state.members = (membersRes.data || []).filter((m) => m.is_approved !== false);
+    }
+    if (!sharesRes.error) {
+      state.friendIds = new Set((sharesRes.data || []).map((r) => r.friend_id));
+    }
 
     renderFriendsList();
     window.dispatchEvent(new CustomEvent("strada:profile-updated"));
@@ -583,26 +610,29 @@ function parseOptionalInt(inputEl, min, max, label) {
     showMessage(loginError, message, "error");
   }
 
-  // Daten nach Login laden
+  // Daten nach Login laden (eigenes Profil aus profiles, Clubliste aus club_members)
   async function loadUserData(user) {
     state.user = user;
 
     try {
-      const [membersRes, sharesRes] = await Promise.all([
-        sb.from("profiles").select("*").order("display_name", { ascending: true }),
+      const [profileRes, membersRes, sharesRes] = await Promise.all([
+        sb.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+        sb
+          .from("club_members")
+          .select("id, display_name, avatar_color, is_admin, is_approved")
+          .order("display_name", { ascending: true }),
         sb.from("friend_shares").select("friend_id").eq("owner_id", user.id)
       ]);
 
-      if (membersRes.error) {
-        console.error("Profile-Fehler:", membersRes.error);
+      if (profileRes.error) {
+        console.error("Profile-Fehler:", profileRes.error);
         showLoadFailure(
           "Profildaten konnten nicht geladen werden. Bitte Seite neu laden oder erneut anmelden."
         );
         return;
       }
 
-      const allProfiles = membersRes.data || [];
-      state.profile = allProfiles.find((m) => m.id === user.id) || null;
+      state.profile = profileRes.data || null;
 
       if (!state.profile) {
         await sb.auth.signOut();
@@ -621,7 +651,15 @@ function parseOptionalInt(inputEl, min, max, label) {
         return;
       }
 
-      state.members = allProfiles.filter((m) => m.is_approved !== false);
+      if (membersRes.error) {
+        console.error("Club-Mitglieder-Fehler:", membersRes.error);
+        showLoadFailure(
+          "Mitgliederliste konnte nicht geladen werden. Bitte Seite neu laden oder erneut anmelden."
+        );
+        return;
+      }
+
+      state.members = (membersRes.data || []).filter((m) => m.is_approved !== false);
       state.friendIds = new Set((sharesRes.data || []).map((r) => r.friend_id));
 
       const isAdmin = Boolean(state.profile.is_admin);

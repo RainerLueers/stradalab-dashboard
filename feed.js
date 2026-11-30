@@ -367,6 +367,7 @@
   }
 
   // Touren serverseitig gefiltert und seitenweise (12 Stück pro Seite) laden
+  // (ohne Cross-User-Join auf profiles – Autorennamen kommen datenminimiert aus club_members)
   async function loadTours(reset = true) {
     const app = window.StradaApp;
     if (!app || !app.user) return;
@@ -398,9 +399,7 @@
 
     let query = app.sb
       .from("tours")
-      .select(
-        "*, author:profiles!tours_user_id_fkey(id, display_name, avatar_color), kudos(user_id, created_at), comments(id, user_id, body, created_at)"
-      );
+      .select("*, kudos(user_id, created_at), comments(id, user_id, body, created_at)");
 
     if (scope === "mine") {
       query = query.eq("user_id", app.user.id);
@@ -543,7 +542,7 @@
     header.appendChild(headerRight);
     card.appendChild(header);
 
-   // 2. Titel & Beschreibung
+    // 2. Titel & Beschreibung
     const titleEl = document.createElement("h3");
     titleEl.className = "tour-title tour-title-clickable";
     titleEl.textContent = tour.title;
@@ -792,7 +791,7 @@
       actionsRight.appendChild(weatherBtn);
     }
 
-	const analysisBtn = document.createElement("button");
+    const analysisBtn = document.createElement("button");
     analysisBtn.type = "button";
     analysisBtn.className = "btn btn-ghost btn-sm";
     analysisBtn.textContent = "Analyse";
@@ -1005,7 +1004,8 @@
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
-      attribution: "© OpenStreetMap"
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>'
     }).addTo(map);
 
     const poly = L.polyline(coords, {

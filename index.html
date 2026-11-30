@@ -4,16 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>StradaLab Club – Dashboard</title>
-  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1.3.2">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="style.css?v=1.3.2">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg?v=1.5.0">
+  <link rel="stylesheet" href="vendor/leaflet.css?v=1.5.0">
+  <link rel="stylesheet" href="style.css?v=1.5.0">
 </head>
 <body>
 
   <!-- LOGIN- & BEITRITTS-ANSICHT -->
   <main id="login-view" class="auth-shell hidden">
     <div class="card auth-card">
-      <img src="favicon.svg?v=1.3.2" alt="StradaLab Logo" class="brand-logo-lg">
+      <img src="favicon.svg?v=1.5.0" alt="StradaLab Logo" class="brand-logo-lg">
       <h1 id="login-club-name">StradaLab Club</h1>
       <p id="auth-subtitle" class="muted">Geschlossener Club-Bereich. Bitte mit deinen Zugangsdaten anmelden.</p>
 
@@ -65,6 +65,16 @@
           <textarea id="join-note" rows="2" maxlength="300" placeholder="z. B. Trainingsgruppe oder Bekannter von …"></textarea>
         </label>
 
+        <!-- Pflicht-Einwilligung (Art. 6 & Art. 9 Abs. 2 lit. a DSGVO – bewusst nicht vorangehakt) -->
+        <label class="checkbox-row checkbox-consent">
+          <input type="checkbox" id="join-consent" required>
+          <span>
+            Ich habe die <a href="datenschutz.html" target="_blank" rel="noopener">Datenschutzerklärung</a>
+            gelesen und willige ausdrücklich ein, dass StradaLab meine Trainings-, GPS- sowie freiwillig
+            übermittelten Herzfrequenzdaten (Art. 9 Abs. 2 lit. a DSGVO) verarbeitet.
+          </span>
+        </label>
+
         <!-- Unsichtbares Honeypot-Feld gegen Bots -->
         <div aria-hidden="true" style="position: absolute; left: -9999px; opacity: 0; pointer-events: none; height: 0; overflow: hidden;">
           <label for="join-website">Website</label>
@@ -76,6 +86,11 @@
       </form>
 
       <p class="version-note">Version <span class="app-version"></span></p>
+      <nav class="legal-links-inline" aria-label="Rechtliche Hinweise">
+        <a href="impressum.html">Impressum</a>
+        <span aria-hidden="true">·</span>
+        <a href="datenschutz.html">Datenschutz</a>
+      </nav>
     </div>
   </main>
 
@@ -85,7 +100,7 @@
       <div class="topbar-inner">
         <div class="topbar-left">
           <div class="brand">
-            <img src="favicon.svg?v=1.3.2" alt="" class="brand-logo-sm">
+            <img src="favicon.svg?v=1.4.0" alt="" class="brand-logo-sm">
             <span id="nav-club-name">StradaLab Club</span>
           </div>
           <nav class="nav-tabs" aria-label="Hauptnavigation">
@@ -268,7 +283,7 @@
         </div>
 
         <!-- ================================================================
-             ANSICHT B: MEIN TRAINING (12 WOCHEN, KALENDER, JAHRESVERGLEICH)
+             ANSICHT B: MEIN TRAINING (ZIELE, FITNESS, 12 WOCHEN, KALENDER, YTD)
              ================================================================ -->
         <div id="stats-view-personal" class="hidden">
           <div class="stats-toolbar">
@@ -311,7 +326,7 @@
               <span id="p-kpi-time-delta" class="kpi-delta"></span>
             </div>
           </div>
-          
+
           <!-- Persönliche Wochen- & Jahresziele -->
           <div class="card stats-chart-card" id="personal-goals-card">
             <div class="stats-card-header">
@@ -496,7 +511,7 @@
                   </div>
                 </div>
 
-				<div class="field">
+                <div class="field">
                   <span>Leistungsdaten für Auswertungen (optional)</span>
                   <div class="form-row-3">
                     <label class="field field-sub">
@@ -513,7 +528,7 @@
                     </label>
                   </div>
                   <span class="muted-inline">
-                    Basis für Leistungs- und Pulszonen (mit Ruhepuls nach Karvonen), NP/IF/TSS sowie Fitness & Form.
+                    Freiwillige Angaben (nur für dich sichtbar) als Basis für Leistungs- und Pulszonen (mit Ruhepuls nach Karvonen), NP/IF/TSS sowie Fitness & Form. Zum Löschen einfach das Feld leeren und speichern.
                   </span>
                 </div>
 
@@ -691,7 +706,18 @@
     </main>
 
     <footer class="app-footer">
-      <span>StradaLab Club · Version <span class="app-version"></span></span>
+      <nav class="app-footer-links" aria-label="Rechtliches & Hilfe">
+        <a href="impressum.html">Impressum</a>
+        <span aria-hidden="true">·</span>
+        <a href="datenschutz.html">Datenschutz</a>
+        <span aria-hidden="true">·</span>
+        <a href="StradaLab_Analyse_Handbuch.pdf" target="_blank" rel="noopener">Handbuch (PDF)</a>
+      </nav>
+      <div class="app-footer-meta">
+        <span>Wetterdaten: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</span>
+        <span aria-hidden="true">·</span>
+        <span>StradaLab Club · Version <span class="app-version"></span></span>
+      </div>
     </footer>
   </div>
 
@@ -836,20 +862,20 @@
       </form>
     </div>
   </div>
-
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
-  <script src="config.js?v=1.4.0"></script>
-  <script src="app.js?v=1.4.0"></script>
-  <script src="gpx.js?v=1.4.0"></script>
-  <script src="fit.js?v=1.4.0"></script>
-  <script src="weather.js?v=1.4.0"></script>
-  <script src="analysis.js?v=1.4.0"></script>
-  <script src="feed.js?v=1.4.0"></script>
-  <script src="stats.js?v=1.4.0"></script>
-  <script src="admin.js?v=1.4.0"></script>
-  <script src="garmin.js?v=1.4.0"></script>
-  <script src="spinnr.js?v=1.4.0"></script>
+  
+  <script src="vendor/supabase.min.js?v=1.5.0"></script>
+  <script src="vendor/leaflet.js?v=1.5.0"></script>
+  <script src="vendor/chart.umd.min.js?v=1.5.0"></script>
+  <script src="config.js?v=1.5.0"></script>
+  <script src="app.js?v=1.5.0"></script>
+  <script src="gpx.js?v=1.5.0"></script>
+  <script src="fit.js?v=1.5.0"></script>
+  <script src="weather.js?v=1.5.0"></script>
+  <script src="analysis.js?v=1.5.0"></script>
+  <script src="feed.js?v=1.5.0"></script>
+  <script src="stats.js?v=1.5.0"></script>
+  <script src="admin.js?v=1.5.0"></script>
+  <script src="garmin.js?v=1.5.0"></script>
+  <script src="spinnr.js?v=1.5.0"></script>
 </body>
 </html>

@@ -55,7 +55,7 @@
   let openSeq = 0;
 
   // ==========================================================================
-  // PERSÖNLICHE REFERENZWERTE (FTP, MAX-HF, RUHEPULS)
+  // PERSÖNLICHE REFERENZWERTE (FTP, MAX-HF, RUHEPULS – STRENG DATENMINIMIERT)
   // ==========================================================================
   function getRefsForTour(tour) {
     if (tempRefOverride) {
@@ -64,15 +64,22 @@
 
     const app = window.StradaApp;
     const isOwner = Boolean(tour && app?.user && tour.user_id === app.user.id);
-    const sourceProfile = isOwner ? app?.profile : getMember(tour?.user_id);
 
-    const pFtp = Number(sourceProfile?.ftp_w || 0);
-    const pMaxHr = Number(sourceProfile?.max_hr_bpm || 0);
-    const pRestHr = Number(sourceProfile?.resting_hr_bpm || 0);
+    // Datenschutz (Art. 5 & Art. 9 DSGVO): Bei fremden Touren werden niemals
+    // die privaten Gesundheits-/Leistungsdaten anderer Mitglieder ausgelesen,
+    // sondern neutrale Standardwerte verwendet (temporär über ✎ anpassbar).
+    if (!isOwner) {
+      return { ftpW: 250, maxHr: 185, restingHr: null, isOwner: false };
+    }
 
-    const localFtp = isOwner ? Number(localStorage.getItem("stradalab_ftp_w") || 0) : 0;
-    const localMaxHr = isOwner ? Number(localStorage.getItem("stradalab_max_hr") || 0) : 0;
-    const localRestHr = isOwner ? Number(localStorage.getItem("stradalab_rest_hr") || 0) : 0;
+    const ownProfile = app?.profile || {};
+    const pFtp = Number(ownProfile.ftp_w || 0);
+    const pMaxHr = Number(ownProfile.max_hr_bpm || 0);
+    const pRestHr = Number(ownProfile.resting_hr_bpm || 0);
+
+    const localFtp = Number(localStorage.getItem("stradalab_ftp_w") || 0);
+    const localMaxHr = Number(localStorage.getItem("stradalab_max_hr") || 0);
+    const localRestHr = Number(localStorage.getItem("stradalab_rest_hr") || 0);
 
     const ftpW =
       pFtp >= 50 && pFtp <= 600
@@ -95,7 +102,7 @@
       restingHr = Math.round(localRestHr);
     }
 
-    return { ftpW, maxHr, restingHr, isOwner };
+    return { ftpW, maxHr, restingHr, isOwner: true };
   }
 
   async function saveOwnRefsToProfile(ftpW, maxHr, restingHr) {
@@ -118,8 +125,6 @@
     if (error) throw error;
 
     app.profile = data;
-    const idx = app.members.findIndex((m) => m.id === data.id);
-    if (idx >= 0) app.members[idx] = data;
 
     // Lokale Fallbacks aktualisieren bzw. aufräumen
     localStorage.setItem("stradalab_ftp_w", String(ftpW));
@@ -846,6 +851,7 @@
     topbar.appendChild(backBtn);
     topbar.appendChild(topTitle);
     topbar.appendChild(mapJumpBtn);
+
     const helpBtn = document.createElement("a");
     helpBtn.href = "StradaLab_Analyse_Handbuch.pdf";
     helpBtn.target = "_blank";
@@ -856,6 +862,7 @@
     helpBtn.setAttribute("data-tooltip", "Handbuch zur Analyse");
     helpBtn.setAttribute("aria-label", "Handbuch zur Analyse (PDF öffnen)");
     topbar.appendChild(helpBtn);
+
     container.appendChild(topbar);
 
     let mapHero = null;
@@ -1048,7 +1055,8 @@
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       maxZoom: 18,
-      attribution: "© OpenStreetMap"
+      attribution:
+        '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>'
     }).addTo(analysisMap);
 
     routePolyline = L.polyline(coords, {
@@ -1735,9 +1743,17 @@
       const refBtn = document.createElement("button");
       refBtn.type = "button";
       refBtn.className = "btn btn-ghost btn-sm";
-      refBtn.textContent = restingHr
-        ? `Basis: ${ftpW} W · ${restingHr}–${maxHr} bpm ✎`
-        : `Basis: ${ftpW} W · ${maxHr} bpm ✎`;
+      if (isOwner) {
+        refBtn.textContent = restingHr
+          ? `Basis: ${ftpW} W · ${restingHr}–${maxHr} bpm ✎`
+          : `Basis: ${ftpW} W · ${maxHr} bpm ✎`;
+      } else if (tempRefOverride) {
+        refBtn.textContent = restingHr
+          ? `Ansicht: ${ftpW} W · ${restingHr}–${maxHr} bpm ✎`
+          : `Ansicht: ${ftpW} W · ${maxHr} bpm ✎`;
+      } else {
+        refBtn.textContent = `Standardwerte: ${ftpW} W · ${maxHr} bpm ✎`;
+      }
 
       zHead.appendChild(zTitle);
       zHead.appendChild(refBtn);
