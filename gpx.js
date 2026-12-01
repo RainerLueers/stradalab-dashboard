@@ -55,18 +55,43 @@ window.StradaGPX = (() => {
       return (eles[i - 1] + e + eles[i + 1]) / 3;
     });
 
-    // Hysterese (2,5 m Schwelle) verhindert künstliche Höhenmeter im Flachland
+    // Peak-Trough-Hysterese (2,5 m): filtert Flachland-Rauschen, ohne Kuppen/Täler abzuschneiden
     const THRESHOLD = 2.5;
     let gain = 0;
-    let refEle = smoothed[0];
+    let state = 0; // 0 = Start, 1 = Anstieg, -1 = Abstieg
+    let curMin = smoothed[0];
+    let curMax = smoothed[0];
 
     for (let i = 1; i < smoothed.length; i++) {
-      const diff = smoothed[i] - refEle;
-      if (diff >= THRESHOLD) {
-        gain += diff;
-        refEle = smoothed[i];
-      } else if (diff <= -THRESHOLD) {
-        refEle = smoothed[i];
+      const v = smoothed[i];
+      if (state === 0) {
+        if (v - curMin >= THRESHOLD) {
+          gain += v - curMin;
+          curMax = v;
+          state = 1;
+        } else if (curMax - v >= THRESHOLD) {
+          curMin = v;
+          state = -1;
+        } else {
+          if (v < curMin) curMin = v;
+          if (v > curMax) curMax = v;
+        }
+      } else if (state === 1) {
+        if (v > curMax) {
+          gain += v - curMax;
+          curMax = v;
+        } else if (curMax - v >= THRESHOLD) {
+          curMin = v;
+          state = -1;
+        }
+      } else {
+        if (v < curMin) {
+          curMin = v;
+        } else if (v - curMin >= THRESHOLD) {
+          gain += v - curMin;
+          curMax = v;
+          state = 1;
+        }
       }
     }
     return Math.round(gain * 10) / 10;
@@ -80,6 +105,46 @@ window.StradaGPX = (() => {
       result.push(arr[Math.round(i * step)]);
     }
     return result;
+  }
+
+  // Downsampling fürs Höhenprofil unter Erhalt von exaktem Tiefst- und Höchstpunkt
+  function downsampleElevation(arr, maxPoints) {
+    if (arr.length <= maxPoints) return arr;
+    const step = (arr.length - 1) / (maxPoints - 1);
+    const indices = [];
+    for (let i = 0; i < maxPoints; i++) {
+      indices.push(Math.round(i * step));
+    }
+
+    let minIdx = 0;
+    let maxIdx = 0;
+    for (let i = 1; i < arr.length; i++) {
+      if (arr[i].ele < arr[minIdx].ele) minIdx = i;
+      if (arr[i].ele > arr[maxIdx].ele) maxIdx = i;
+    }
+
+    function injectIndex(targetIdx, protectedIdx) {
+      if (indices.includes(targetIdx)) return;
+      let bestSlot = -1;
+      let bestDist = Infinity;
+      for (let j = 1; j < indices.length - 1; j++) {
+        if (indices[j] === protectedIdx) continue;
+        const d = Math.abs(indices[j] - targetIdx);
+        if (d < bestDist) {
+          bestDist = d;
+          bestSlot = j;
+        }
+      }
+      if (bestSlot !== -1) {
+        indices[bestSlot] = targetIdx;
+      }
+    }
+
+    injectIndex(minIdx, -1);
+    injectIndex(maxIdx, minIdx);
+    indices.sort((a, b) => a - b);
+
+    return indices.map((idx) => arr[idx]);
   }
 
   function removeXmlNodesByTag(xmlDoc, tagName) {
@@ -247,12 +312,12 @@ window.StradaGPX = (() => {
       Math.round(p.lon * 1e5) / 1e5
     ]);
 
-    // Vereinfachtes Höhenprofil (max. 120 Punkte)
+    // Vereinfachtes Höhenprofil (max. 120 Punkte, inkl. exaktem Min/Max)
     const baseDist = visiblePoints[0].cumDist;
     const elePts = visiblePoints.filter((p) => p.ele !== null);
     const elevationProfile =
       elePts.length >= 2
-        ? downsample(elePts, 120).map((p) => [
+        ? downsampleElevation(elePts, 120).map((p) => [
             Math.round(((p.cumDist - baseDist) / 1000) * 100) / 100,
             Math.round(p.ele * 10) / 10
           ])
